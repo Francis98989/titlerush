@@ -88,7 +88,7 @@ td:last-child{text-align:right;font-weight:800;white-space:nowrap}
 @keyframes grow{from{width:0}}
 .verdict{animation:in .4s ease-out both}
 @keyframes in{from{opacity:0;transform:translateY(8px)}}
-#toast{position:fixed;left:50%;top:18px;transform:translate(-50%,-140%);background:var(--red);color:#fff4ea;border:2px solid var(--gold);border-radius:14px;padding:10px 20px;text-align:center;z-index:9;transition:transform .5s cubic-bezier(.2,.9,.3,1.3);box-shadow:0 12px 30px -10px #000}
+#toast{position:fixed;left:50%;top:18px;transform:translate(-50%,calc(-100% - 60px));background:var(--red);color:#fff4ea;border:2px solid var(--gold);border-radius:14px;padding:10px 20px;text-align:center;z-index:9;transition:transform .5s cubic-bezier(.2,.9,.3,1.3);box-shadow:0 12px 30px -10px #000}
 #toast.on{transform:translate(-50%,0)}
 #toast b{display:block;font:700 24px/1.1 'Pixelify Sans',monospace;color:var(--gold)}
 .twk{animation:twk 2.6s steps(1) infinite}
@@ -115,6 +115,8 @@ label.nmL{display:block;font-size:14px;color:var(--mute);margin:14px 0 6px}
 .pl,.lb{list-style:none;margin:0;padding:0}
 .pl li{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);flex-wrap:wrap}
 .dot{width:14px;height:14px;border-radius:50%;flex:none}
+main:has(.lobby){max-width:1040px}.lobby h2{font-size:clamp(26px,4vw,36px)}.lobby .code{font-size:clamp(64px,15vw,124px);margin:6px 0 16px}.lobby>.sub,.lobby .wait{font-size:18px}.lobby .h3{font-size:24px;margin-top:22px}
+.lobby .pl{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin-top:10px}.lobby .pl li{border:0;background:var(--bg);border-radius:14px;padding:16px 18px;font-size:21px;min-height:64px}.lobby .pl .dot{width:22px;height:22px}.lobby .pl small{font-size:14px}.lobby .ps:empty{display:none}.lobby .seg button{font-size:17px;padding:12px 18px}.lobby #mgo{font-size:20px;padding:16px 28px}
 .pn{flex:1 1 140px;font-weight:600}.pn small,.lb small{font-weight:600;color:var(--mute);font-size:13px}
 .ps{color:var(--mute);font-variant-numeric:tabular-nums}.ps b{color:var(--ink)}.pa{font-style:italic}
 .by{font-weight:600;color:var(--goldink);font-size:13px}
@@ -735,7 +737,7 @@ function mpRender(){
   let key,html,bind=()=>{};
   if(!g||g.ph==='lobby'||!g.id){
     const waiting=!M.isHost&&!g;key='L'+sig+(M.isHost?M.g.mode+M.g.d+M.g.t:(g?g.mode+g.d+g.t:''))+waiting+(Date.now()-M.t0>3500);
-    html=`<span class="take">Lobby</span><h2>Lobbykode</h2><p class="code">${M.code}</p>
+    html=`<div class="lobby"><span class="take">Lobby</span><h2>Lobbykode</h2><p class="code">${M.code}</p>
     <p class="sub">Gi koden til de du vil spille med. De åpner TitleRush, skriver navnet sitt og koden, og trykker «Bli med».</p>
     <div class="row" style="margin:0 0 6px"><button class="ghost" id="cpc">Kopier invitasjon</button></div>
     <h3 class="h3">Spillere (${ps.length})</h3>${plList(ps,g,()=>'')}
@@ -746,7 +748,7 @@ function mpRender(){
     <p class="sub" style="margin:14px 0 8px">Tid per spørsmål</p>
     <div class="seg" role="group">${TIMES.map(t=>`<button data-time="${t}" aria-pressed="${(okT(M.g.t)||DIFF[okD(M.g.d)].t)===t}">${t} s</button>`).join('')}</div>
       <div class="row"><button id="mgo">Start spillet for alle</button><button class="ghost" id="lv">Forlat lobbyen</button></div>`
-     :`${g&&g.d?`<p class="sub" style="margin-top:14px">Vanskelighetsgrad: <b>${DIFF[okD(g.d)].lab}</b> · <b>${okT(g.t)||DIFF[okD(g.d)].t} sekunder</b> per spørsmål</p>`:''}<p class="wait">${waiting?(Date.now()-M.t0>3500?'Finner ikke verten. Sjekk at koden er riktig, og at verten har lobbyen åpen.':'Leter etter verten …'):'Venter på at verten starter spillet …'}</p><div class="row"><button class="ghost" id="lv">Forlat lobbyen</button></div>`}`;
+     :`${g&&g.d?`<p class="sub" style="margin-top:14px">Vanskelighetsgrad: <b>${DIFF[okD(g.d)].lab}</b> · <b>${okT(g.t)||DIFF[okD(g.d)].t} sekunder</b> per spørsmål</p>`:''}<p class="wait">${waiting?(Date.now()-M.t0>3500?'Finner ikke verten. Sjekk at koden er riktig, og at verten har lobbyen åpen.':'Leter etter verten …'):'Venter på at verten starter spillet …'}</p><div class="row"><button class="ghost" id="lv">Forlat lobbyen</button></div>`}</div>`;
     bind=()=>{$('cpc').onclick=async()=>{try{await navigator.clipboard.writeText(`Bli med meg i TitleRush! Lobbykode: ${M.code} – ${location.origin+location.pathname}#${M.code}`);$('cpc').textContent='Kopiert!'}catch(e){$('cpc').textContent='Kunne ikke kopiere – koden er '+M.code}};
       $('lv').onclick=mpLeave;if(M.isHost){$('mgo').onclick=mpStart;app.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{st.mode=b.dataset.mode;hostSet({mode:b.dataset.mode})});app.querySelectorAll('[data-diff]').forEach(b=>b.onclick=()=>{DIF=okD(b.dataset.diff);LS.set('ss_diff',DIF);hostSet({d:DIF})});app.querySelectorAll('[data-time]').forEach(b=>b.onclick=()=>hostSet({t:okT(+b.dataset.time)}))}};
   }else{
