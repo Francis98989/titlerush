@@ -1,60 +1,77 @@
 /* Lobby for TitleRush utenfor claude.ai.
-   Alle spillere kobler seg til offentlige MQTT-tjenester (over vanlig HTTPS/WebSocket) og deler status der.
+   Alle spillere kobler seg til offentlige MQTT-tjenester (WebSocket over HTTPS) og deler status der.
    Ingen direkte kobling mellom telefonene, så det virker på alle nett. Vi bruker to tjenester samtidig,
-   så lobbyen virker selv om én av dem er nede. Samme grensesnitt som rommet spillet bruker. */
+   så lobbyen virker selv om én av dem er nede.
+   Vi stoler ikke på at tjenesten husker meldinger: den som kommer inn sier «hei», alle svarer med status,
+   og alle sender et livstegn hvert 10. sekund. Den som ikke er hørt fra på 40 sekunder, regnes som borte. */
 (function(){
+const VER='3';
 const Q=new URLSearchParams(location.search);
 const BROKERS=Q.get('mqtt')?Q.get('mqtt').split(','):['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
 const DBG=Q.has('lobbydebug');
 const log=(...a)=>{if(DBG)console.log('[lobby]',...a)};
-const STALE=6*3600e3;
+const BEAT=10000,GONE=40000;
 let lib=null;
 const add=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=()=>res();s.onerror=()=>rej(new Error('mqtt'));document.head.appendChild(s)});
-const load=()=>lib||(lib=window.mqtt?Promise.resolve():add('mqtt.min.js').catch(()=>add('https://cdn.jsdelivr.net/npm/mqtt@5.18.0/dist/mqtt.min.js')));
+const load=()=>lib||(lib=window.mqtt?Promise.resolve():add('mqtt.min.js?v='+VER).catch(()=>add('https://cdn.jsdelivr.net/npm/mqtt@5.18.0/dist/mqtt.min.js')));
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
+window.trLobby={ver:VER,brokers:BROKERS,status:[]};
 
 function join(name,{host}={}){
   return new Promise(async(res,rej)=>{
     const room=String(name).toLowerCase().replace(/[^a-z0-9-]/g,'');
-    const base='titlerush/v2/'+room+'/p/';
+    const base='titlerush/v3/'+room+'/';
     const me=Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
-    const mine=base+me;
     let pres={},ts=0,fns=[],closed=false,live=false;
-    const maps=BROKERS.map(()=>new Map()); // per tjeneste: id -> {p,ts}
+    const seen=new Map(); // id -> {p,ts,at}
     const subbed=BROKERS.map(()=>false);
-    const merged=()=>{const m=new Map();const now=Date.now();
-      maps.forEach(mp=>mp.forEach((v,k)=>{if(now-v.ts>STALE&&v.ts)return;const o=m.get(k);if(!o||v.ts>o.ts)m.set(k,v)}));return m};
-    const peers=()=>[{peer:me,sameTab:true,isMe:true,kind:'viewer',presence:pres},...[...merged()].map(([k,v])=>({peer:k,sameTab:false,isMe:false,kind:'viewer',presence:v.p}))];
+    const status=window.trLobby.status=BROKERS.map(u=>({url:u,connected:false,subscribed:false,error:''}));
+    const prune=()=>{const now=Date.now();let ch=false;seen.forEach((v,k)=>{if(now-v.at>GONE){seen.delete(k);ch=true}});return ch};
+    const peers=()=>[{peer:me,sameTab:true,isMe:true,kind:'viewer',presence:pres},...[...seen].filter(([k,v])=>v.p).map(([k,v])=>({peer:k,sameTab:false,isMe:false,kind:'viewer',presence:v.p}))];
     let fireT=null;
     const fire=()=>{if(!live||fireT)return;fireT=setTimeout(()=>{fireT=null;fns.forEach(f=>{try{f({peers:peers()})}catch(e){console.error(e)}})},0)};
-    const send=c=>{if(c&&c.connected&&live&&!closed)c.publish(mine,JSON.stringify({p:pres,ts}),{qos:1,retain:true})};
+    const pub=(c,t,m)=>{if(c&&c.connected&&!closed)try{c.publish(base+t,m,{qos:0})}catch(e){}};
+    const mine=()=>JSON.stringify({id:me,p:pres,ts});
+    const send=c=>{if(live)pub(c,'p',mine())};
+    const sendAll=()=>clients.forEach(send);
+    const onMsg=(t,buf)=>{let m;try{m=JSON.parse(buf.toString())}catch(e){return}
+      if(!m||typeof m.id!=='string'||m.id===me)return;const kind=t.slice(base.length);
+      if(kind==='hi'){log('hei fra',m.id);if(live)sendAll();if(!seen.has(m.id))seen.set(m.id,{p:null,ts:0,at:Date.now()});else seen.get(m.id).at=Date.now();return}
+      if(kind==='bye'){if(seen.delete(m.id))fire();return}
+      if(kind==='p'&&m.p&&typeof m.p==='object'){const o=seen.get(m.id),n=+m.ts||0;
+        if(o&&o.p&&n<o.ts){o.at=Date.now();return}
+        const same=o&&o.p&&n===o.ts;seen.set(m.id,{p:m.p,ts:n,at:Date.now()});if(!same)fire()}};
     const clients=BROKERS.map((url,i)=>{
-      const c=mqtt.connect(url,{clientId:'tr_'+me+'_'+i,keepalive:45,reconnectPeriod:2500,connectTimeout:10000,clean:true,
-        will:{topic:mine,payload:'',qos:1,retain:true}});
-      c.on('connect',()=>{log('tilkoblet',url);
-        c.subscribe(base+'+',{qos:1},err=>{if(!err){subbed[i]=true;log('lytter',url)}});send(c)});
-      c.on('message',(t,buf)=>{const id=t.slice(base.length);if(!id||id===me)return;const s=buf.toString();
-        if(!s){if(maps[i].delete(id))fire();return}
-        try{const v=JSON.parse(s);if(v&&typeof v.p==='object'&&v.p){maps[i].set(id,{p:v.p,ts:+v.ts||0});fire()}}catch(e){}});
-      c.on('error',e=>log('feil',url,e&&e.message));
-      c.on('offline',()=>log('frakoblet',url));
+      const c=mqtt.connect(url,{clientId:'tr_'+me+'_'+i,keepalive:30,reconnectPeriod:2500,connectTimeout:10000,clean:true,
+        will:{topic:base+'bye',payload:JSON.stringify({id:me}),qos:0,retain:false}});
+      c.on('connect',()=>{log('tilkoblet',url);status[i].connected=true;status[i].error='';
+        c.subscribe(base+'+',{qos:0},err=>{if(err){status[i].error=String(err.message||err);return}
+          subbed[i]=status[i].subscribed=true;log('lytter',url);pub(c,'hi',JSON.stringify({id:me}));send(c)})});
+      c.on('message',onMsg);
+      c.on('error',e=>{status[i].error=String(e&&e.message||e);log('feil',url,status[i].error)});
+      c.on('offline',()=>{status[i].connected=status[i].subscribed=false;log('frakoblet',url)});
+      c.on('close',()=>{status[i].connected=false});
       return c});
-    const end=()=>{clients.forEach(c=>{try{if(c.connected)c.publish(mine,'',{qos:0,retain:true});c.end(false)}catch(e){}})};
+    const beat=setInterval(()=>{if(closed){clearInterval(beat);return}sendAll();if(prune())fire()},BEAT);
+    const end=()=>{clearInterval(beat);clients.forEach(c=>{try{if(c.connected)c.publish(base+'bye',JSON.stringify({id:me}),{qos:0});setTimeout(()=>c.end(true),300)}catch(e){}})};
     const api={name,
       presence:async p=>{pres={...pres};for(const k in p){if(p[k]===null)delete pres[k];else pres[k]=p[k]}pres=JSON.parse(JSON.stringify(pres));ts=Math.max(Date.now(),ts+1);
-        clients.forEach(send);fire()},
+        sendAll();fire()},
       peers,onPeers:f=>{fns.push(f);fire();return()=>{fns=fns.filter(x=>x!==f)}},
       leave:async()=>{closed=true;end()},connected:()=>!closed&&clients.some(c=>c.connected)};
     window.addEventListener('pagehide',e=>{if(!e.persisted&&!closed){closed=true;end()}});
-    document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!closed)clients.forEach(c=>{if(!c.connected&&!c.reconnecting)try{c.reconnect()}catch(e){}})});
+    document.addEventListener('visibilitychange',()=>{if(document.visibilityState!=='visible'||closed)return;
+      clients.forEach(c=>{if(!c.connected&&!c.reconnecting)try{c.reconnect()}catch(e){}});sendAll()});
     const fail=m=>{closed=true;end();rej(new Error(m))};
-    // Vent til minst én tjeneste lytter, og litt til, så vi får med oss de som alt er i lobbyen.
+    const others=()=>[...seen.values()].some(v=>v.p);
     const t0=Date.now();
     while(!subbed.some(Boolean)){if(Date.now()-t0>15000)return fail('timeout');await wait(100)}
-    await wait(1500);
-    if(host){if(merged().size)return fail('opptatt')}
-    else{const t1=Date.now();while(!merged().size&&Date.now()-t1<4500)await wait(200);if(!merged().size)return fail('ingen-vert')}
-    live=true;ts=Date.now();clients.forEach(send);log('i lobbyen som',me);res(api);fire();
+    if(host){await wait(1500);if(others())return fail('opptatt')}
+    else{const t1=Date.now();while(!others()&&Date.now()-t1<7000){await wait(200);
+        // Kom den andre tjenesten på senere, har den alt sagt hei; si hei igjen hvert 2. sekund for sikkerhets skyld.
+        if((Date.now()-t1)%2000<200)clients.forEach(c=>pub(c,'hi',JSON.stringify({id:me})))}
+      if(!others())return fail('ingen-vert')}
+    live=true;ts=Date.now();sendAll();log('i lobbyen som',me);res(api);fire();
   });
 }
 window.claude=window.claude||{};

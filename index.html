@@ -138,7 +138,7 @@ main:has(.lobby){max-width:1040px}.lobby h2{font-size:clamp(26px,4vw,36px)}.lobb
 <div id="prog"><div class="pl"><span id="rk">Statist</span><span id="nx2"></span></div><div class="bar"><i id="pb"></i></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <main><div class="card" id="app"><h2>Laster …</h2></div></main>
-<script src="mqtt-room.js"></script>
+<script src="mqtt-room.js?v=3"></script>
 <script>
 {
 /* ---------- Spørsmålsbank ----------
@@ -702,7 +702,7 @@ async function mpJoin(code,host){
   mpMsg('Kobler til …');
   const room=await roomP;
   if(!room){mpMsg('Fikk ikke lastet flerspiller. Sjekk nettet og prøv igjen.');return}
-  let r;try{r=await room.join('ss-'+code.toLowerCase(),{host:!!host})}catch(e){const m=String(e&&e.message);mpMsg(m==='ingen-vert'?'Fant ingen lobby med den koden. Sjekk koden, og at verten har lobbyen åpen.':m==='opptatt'?'Den koden er opptatt. Trykk «Lag lobby» igjen.':'Fikk ikke koblet til lobbyen. Prøv igjen om litt.');return}
+  let r;try{r=await room.join('ss-'+code.toLowerCase(),{host:!!host})}catch(e){const m=String(e&&e.message);const lz=window.trLobby,ld=lz?` (lobbytjenester nådd: ${lz.status.filter(x=>x.subscribed).length} av ${lz.status.length}, v${lz.ver})`:'';mpMsg((m==='ingen-vert'?'Fant ingen lobby med den koden. Sjekk koden, og at verten har lobbyen åpen.':m==='opptatt'?'Den koden er opptatt. Trykk «Lag lobby» igjen.':'Fikk ikke koblet til lobbyen. Prøv igjen om litt.')+ld);return}
   M={r,code,isHost:!!host,g:host?{id:'',qs:[],i:0,ph:'lobby',mode:st.mode,d:DIF,t:DIFF[DIF].t}:null,me:{id:'',r:[],ak:[],at:[]},walked:'',t0:Date.now()};
   st={phase:'mp',mode:st.mode,qs:[],i:0,score:0,res:[]};mpKey='';
   place(posFor(0));light(0);pub();
