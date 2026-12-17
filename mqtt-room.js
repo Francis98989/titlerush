@@ -5,9 +5,13 @@
    Vi stoler ikke på at tjenesten husker meldinger: den som kommer inn sier «hei», alle svarer med status,
    og alle sender et livstegn hvert 10. sekund. Den som ikke er hørt fra på 40 sekunder, regnes som borte. */
 (function(){
-const VER='3';
+const VER='4';
 const Q=new URLSearchParams(location.search);
-const BROKERS=Q.get('mqtt')?Q.get('mqtt').split(','):['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+// shiftr.io bruker vanlig port 443 og slipper gjennom strenge nett; de to andre er reserve.
+const BROKERS=Q.get('mqtt')?Q.get('mqtt').split(',').map(url=>({url})):[
+  {url:'wss://public.cloud.shiftr.io',username:'public',password:'public'},
+  {url:'wss://broker.emqx.io:8084/mqtt'},
+  {url:'wss://broker.hivemq.com:8884/mqtt'}];
 const DBG=Q.has('lobbydebug');
 const log=(...a)=>{if(DBG)console.log('[lobby]',...a)};
 const BEAT=10000,GONE=40000;
@@ -15,7 +19,7 @@ let lib=null;
 const add=src=>new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=()=>res();s.onerror=()=>rej(new Error('mqtt'));document.head.appendChild(s)});
 const load=()=>lib||(lib=window.mqtt?Promise.resolve():add('mqtt.min.js?v='+VER).catch(()=>add('https://cdn.jsdelivr.net/npm/mqtt@5.18.0/dist/mqtt.min.js')));
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
-window.trLobby={ver:VER,brokers:BROKERS,status:[]};
+window.trLobby={ver:VER,status:[]};
 
 function join(name,{host}={}){
   return new Promise(async(res,rej)=>{
@@ -25,7 +29,7 @@ function join(name,{host}={}){
     let pres={},ts=0,fns=[],closed=false,live=false;
     const seen=new Map(); // id -> {p,ts,at}
     const subbed=BROKERS.map(()=>false);
-    const status=window.trLobby.status=BROKERS.map(u=>({url:u,connected:false,subscribed:false,error:''}));
+    const status=window.trLobby.status=BROKERS.map(b=>({url:b.url,connected:false,subscribed:false,error:''}));
     const prune=()=>{const now=Date.now();let ch=false;seen.forEach((v,k)=>{if(now-v.at>GONE){seen.delete(k);ch=true}});return ch};
     const peers=()=>[{peer:me,sameTab:true,isMe:true,kind:'viewer',presence:pres},...[...seen].filter(([k,v])=>v.p).map(([k,v])=>({peer:k,sameTab:false,isMe:false,kind:'viewer',presence:v.p}))];
     let fireT=null;
@@ -41,8 +45,8 @@ function join(name,{host}={}){
       if(kind==='p'&&m.p&&typeof m.p==='object'){const o=seen.get(m.id),n=+m.ts||0;
         if(o&&o.p&&n<o.ts){o.at=Date.now();return}
         const same=o&&o.p&&n===o.ts;seen.set(m.id,{p:m.p,ts:n,at:Date.now()});if(!same)fire()}};
-    const clients=BROKERS.map((url,i)=>{
-      const c=mqtt.connect(url,{clientId:'tr_'+me+'_'+i,keepalive:30,reconnectPeriod:2500,connectTimeout:10000,clean:true,
+    const clients=BROKERS.map((b,i)=>{const url=b.url;
+      const c=mqtt.connect(url,{username:b.username,password:b.password,clientId:'tr_'+me+'_'+i,keepalive:30,reconnectPeriod:2500,connectTimeout:10000,clean:true,
         will:{topic:base+'bye',payload:JSON.stringify({id:me}),qos:0,retain:false}});
       c.on('connect',()=>{log('tilkoblet',url);status[i].connected=true;status[i].error='';
         c.subscribe(base+'+',{qos:0},err=>{if(err){status[i].error=String(err.message||err);return}
