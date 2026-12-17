@@ -16,13 +16,14 @@
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "DM Sans",system-ui,sans-serif;overflow-x:clip}
-header{background:var(--red);color:#fff4ea;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px clamp(16px,4vw,40px);flex-wrap:wrap}
+#stage{position:relative}
+header{position:absolute;left:0;right:0;top:0;z-index:2;background:linear-gradient(#12061acc,#12061a55 70%,transparent);text-shadow:0 2px 0 #12061a;color:#fff4ea;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px clamp(16px,4vw,40px);flex-wrap:wrap}
 .brand{font:700 clamp(28px,5vw,40px)/1.05 'Pixelify Sans',monospace;letter-spacing:.02em;color:var(--gold);margin:0}
 .brand small{display:block;font:500 14px/1.3 "DM Sans",sans-serif;color:#ffd9cf;margin-top:2px}
 .hud{display:flex;gap:18px;align-items:baseline}
 .hud b{font:800 28px/1 "DM Sans",sans-serif;color:var(--gold)}
 .hud span{font-size:13px;color:#ffd9cf}
-#scene{display:block;width:100%;height:clamp(190px,36vw,340px);background:#2a0f1a}
+#scene{display:block;width:100%;height:clamp(300px,40vw,420px);background:#1d0b26}
 main{max-width:780px;margin:0 auto;padding:24px 16px 60px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:clamp(18px,4vw,32px)}
 h2{font:700 clamp(26px,4.4vw,40px)/1.1 'Pixelify Sans',monospace;margin:6px 0 12px}
@@ -137,12 +138,13 @@ main:has(.lobby){max-width:1040px}.lobby h2{font-size:clamp(26px,4vw,36px)}.lobb
 </style>
 </head>
 <body>
+<div id="stage">
 <header>
   <div class="hl"><button id="homeBtn" class="hb" type="button">Hjem</button><h1 class="brand">TitleRush</h1></div>
   <div class="hud"><div><span>Poeng</span> <b id="score">0</b></div><div><span>Spørsmål</span> <b id="cnt">–</b></div></div>
 </header>
-<div class="bulbs" aria-hidden="true"></div>
 <svg id="scene" role="img" aria-label="En figur spaserer bortover en boulevard med stjerner i fortauet. Jo flere poeng, jo lenger kommer den."></svg>
+</div>
 <div id="prog"><div class="pl"><span id="rk">Statist</span><span id="nx2"></span></div><div class="bar"><i id="pb"></i></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 <main><div class="card" id="app"><h2>Laster …</h2></div></main>
@@ -513,15 +515,16 @@ function hero(col){const pal=col?{...PAL,j:col,J:shade(col),r:shade(shade(col))}
 const STAR=["....x....","....x....","...xxx...","xxxxxxxxx",".xxxxxxx.","..xxxxx..","..xx.xx..",".xx...xx.",".x.....x."];
 const PALM=["...LLL...LLL...",".LLLLLL.LLLLLL.","LL...LLLLL...LL","L...LLLLLLL...L","...LL.LTL.LL...","..L...LTL...L..",".L.....T.....L."];
 function build(){
-  const w=svg.clientWidth||900,h=svg.clientHeight||300;VW=Math.round(H*w/h);
-  svg.setAttribute('viewBox',`0 0 ${VW} ${H}`);svg.setAttribute('shape-rendering','crispEdges');
+  const w=svg.clientWidth||900,h=svg.clientHeight||300,hh=document.querySelector('header')?.offsetHeight||0;
+  const TOP=Math.max(0,Math.round((hh+6)*H/Math.max(80,h-hh-6)));VW=Math.round((H+TOP)*w/h);
+  svg.setAttribute('viewBox',`0 ${-TOP} ${VW} ${H+TOP}`);svg.setAttribute('shape-rendering','crispEdges');
   let sd=11;const rnd=()=>(sd=sd*16807%2147483647)/2147483647;
   const SKY=['#1d0b26','#2a0f2e','#46153a','#661c3e','#8a2340','#a8303f','#c8463f','#e2653f','#f28a4b','#ffb05c','#ffc56b'];
-  let sky='',pats='';const bh=Math.ceil(200/SKY.length/P)*P;
+  let sky=`<rect x="0" y="${-TOP}" width="${VW}" height="${TOP+2}" fill="#160820"/>`,pats='';const bh=Math.ceil(200/SKY.length/P)*P;
   SKY.forEach((c,k)=>{sky+=`<rect x="0" y="${k*bh}" width="${VW}" height="${bh}" fill="${c}"/>`;
     if(k){pats+=`<pattern id="d${k}" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="4" height="4" fill="${c}"/><rect x="4" y="4" width="4" height="4" fill="${c}"/></pattern>`;sky+=`<rect x="0" y="${k*bh-P*2}" width="${VW}" height="${P*2}" fill="url(#d${k})"/>`}});
   sky+=`<rect x="0" y="${SKY.length*bh}" width="${VW}" height="${H}" fill="${SKY.at(-1)}"/>`;
-  for(let k=0;k<45;k++){const s=rnd()>.8?P:P/2;sky+=`<rect class="twk" x="${q4(rnd()*VW)}" y="${q4(rnd()*84)}" width="${s}" height="${s}" fill="#fff6e0" style="animation-delay:${(rnd()*3).toFixed(2)}s"/>`}
+  for(let k=0;k<45+Math.round(TOP/3);k++){const s=rnd()>.8?P:P/2;sky+=`<rect class="twk" x="${q4(rnd()*VW)}" y="${q4(rnd()*(84+TOP)-TOP)}" width="${s}" height="${s}" fill="#fff6e0" style="animation-delay:${(rnd()*3).toFixed(2)}s"/>`}
   const mx=q4(VW*.78),my=148,R=11;for(let r=-R;r<=R;r++){const hw=Math.round(Math.sqrt(R*R-r*r));sky+=`<rect x="${mx-hw*P}" y="${my+r*P}" width="${hw*2*P}" height="${P}" fill="${r<-R/2?'#ffe3a0':'#ffd27a'}"/>`}
   cloudW=VW+480;let clouds='';const CLOUD=["....aaaa.......","..aaaaaaaa.aa..",".aaaaaaaaaaaaa.","bbbbbbbbbbbbbbb"];
   for(let k=0;k<6;k++){const cx=q4(k*cloudW/6+rnd()*60),cy=q4(18+rnd()*70),sc=rnd()>.5?P:P*1.5;for(const off of [0,cloudW])clouds+=spr(CLOUD,{a:'#ffc9a8',b:'#e07a6a'},cx+off,cy,sc)}
@@ -846,7 +849,7 @@ const start=d=>{if(d&&d.phase&&Array.isArray(d.qs))st=d;if(st.phase==='mp')st={p
 window.claude?.hot?.snapshot?.(()=>st);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
 window.ssBank={B,check,suggest};
-const ro=new ResizeObserver(()=>{if(walker){build();others.clear();if(M)updateOthers()}});ro.observe(svg);
+const ro=new ResizeObserver(()=>{if(walker){build();others.clear();if(M)updateOthers()}});ro.observe(svg);{const hd=document.querySelector('header');if(hd)ro.observe(hd)}
 }
 </script>
 </body>
